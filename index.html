@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f8a4c">
+<title>Alerte bruit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ok:#1f8a4c;--warn:#e88a12;--bad:#d7261e;--ink:#14161a;--paper:#ffffff;--soft:#f2f4f3}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;font:16px/1.45 "Baloo 2",system-ui,sans-serif;color:var(--ink);background:var(--soft);display:flex;flex-direction:column}
+button,select,input{font:inherit}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px max(3vw,12px);background:var(--paper);box-shadow:0 1px 0 #0001;z-index:2}
+header h1{font-size:20px;margin:0 8px 0 0;font-weight:800}
+.chips{display:flex;gap:6px;overflow-x:auto;flex:1;padding-bottom:2px}
+.chip{flex:none;border:2px solid #d5dad7;background:#fff;border-radius:999px;padding:6px 14px;min-height:44px;cursor:pointer;font-weight:700}
+.chip small{font-weight:500;opacity:.7;margin-left:4px}
+.chip[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn{border:0;border-radius:12px;padding:8px 16px;min-height:44px;cursor:pointer;font-weight:700;background:#e6e9e7;color:var(--ink)}
+.btn.main{background:var(--ink);color:#fff}
+.btn:focus-visible,.chip:focus-visible{outline:3px solid #2b6fff;outline-offset:2px}
+#stage{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vh;padding:20px;color:#fff;background:var(--ok);transition:background .35s;text-align:center;overflow:hidden}
+#stage.warn{background:var(--warn)}
+#stage.bad{background:var(--bad);animation:pulse 1s ease-in-out infinite}
+#stage.idle{background:#5b6460}
+@keyframes pulse{50%{background:#a8140e}}
+@media(prefers-reduced-motion:reduce){#stage.bad{animation:none}#stage{transition:none}}
+#face{width:min(42vh,62vw);height:min(42vh,62vw)}
+#msg{font-size:clamp(34px,7vw,72px);font-weight:800;line-height:1.05;margin:0;text-wrap:balance}
+#sub{font-size:clamp(16px,2.4vw,22px);margin:0;opacity:.9}
+.meter{width:min(640px,90%);height:26px;background:#0003;border-radius:999px;position:relative;overflow:hidden}
+.meter i{position:absolute;inset:0 auto 0 0;width:0;background:#fff;border-radius:999px;transition:width .1s linear}
+.meter b{position:absolute;top:-4px;bottom:-4px;width:4px;background:var(--ink);border-radius:2px}
+#num{font-size:15px;opacity:.9;font-variant-numeric:tabular-nums}
+#reglages{background:var(--paper);padding:14px max(3vw,12px) 20px;display:none}
+#reglages.open{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px 24px;max-width:1100px}
+label{display:block;font-weight:700}
+label span{font-weight:500;opacity:.75;display:block;font-size:14px}
+input[type=range]{width:100%;min-height:36px;accent-color:var(--ink)}
+select,input[type=text]{width:100%;min-height:44px;border:2px solid #d5dad7;border-radius:10px;padding:6px 10px;font-size:16px;background:#fff}
+.note{font-size:14px;opacity:.75;max-width:1100px;margin:12px 0 0}
+body.full header,body.full #reglages{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>Alerte bruit</h1>
+  <div class="chips" id="chips" role="group" aria-label="Situations"></div>
+  <button class="btn main" id="go">▶ Démarrer</button>
+  <button class="btn" id="fs" title="Plein écran">Plein écran</button>
+  <button class="btn" id="tg" aria-expanded="false">Réglages</button>
+</header>
+
+<section id="reglages" aria-label="Réglages">
+  <div class="grid">
+    <label>Nom de la situation<span>Modifiable</span><input type="text" id="nom" maxlength="24"></label>
+    <label>Seuil d'alerte : <output id="seuilV"></output> dB<span>Au-dessus : écran rouge + son</span><input type="range" id="seuil" min="35" max="100" step="1"></label>
+    <label>Délai avant alerte : <output id="delaiV"></output> s<span>Évite de sonner pour un simple éclat de voix</span><input type="range" id="delai" min="0" max="5" step="0.5"></label>
+    <label>Signal sonore<select id="son"><option value="doux">Carillon doux</option><option value="bip">Bip</option><option value="aigu">Aigu (fréquence réglable)</option><option value="aucun">Aucun (écran seul)</option></select></label>
+    <label>Volume du signal : <output id="volV"></output> %<input type="range" id="vol" min="5" max="100" step="5"></label>
+    <label>Fréquence du son aigu : <output id="freqV"></output> Hz<span>Utilisée seulement avec le signal « Aigu »</span><input type="range" id="freq" min="14000" max="19000" step="100"></label>
+    <label>Essayer le signal<span>Joue le son choisi une fois</span><button class="btn" id="test" type="button">🔊 Tester le son</button></label>
+    <label>Calibrage micro : <output id="calV"></output> dB<span>Ajuste si l'affichage semble trop haut ou trop bas</span><input type="range" id="cal" min="60" max="120" step="1"></label>
+  </div>
+  <p class="note">Les valeurs en dB sont approximatives : un micro de téléphone ou d'ordinateur n'est pas un sonomètre. Règle le seuil en situation réelle avec les enfants. Tes réglages sont gardés sur cet appareil.</p>
+</section>
+
+<main id="stage" class="idle" aria-live="polite">
+  <svg id="face" viewBox="0 0 200 200" aria-hidden="true">
+    <circle cx="100" cy="100" r="92" fill="#fff" opacity=".18"/>
+    <circle cx="100" cy="100" r="78" fill="#fff"/>
+    <circle cx="72" cy="86" r="9" fill="#14161a"/><circle cx="128" cy="86" r="9" fill="#14161a"/>
+    <path id="mouth" d="M66 122 Q100 150 134 122" stroke="#14161a" stroke-width="9" fill="none" stroke-linecap="round"/>
+    <g id="finger" style="display:none"><rect x="93" y="104" width="14" height="52" rx="7" fill="#f3b48a" stroke="#14161a" stroke-width="4"/></g>
+  </svg>
+  <p id="msg">Prêt</p>
+  <p id="sub">Appuie sur Démarrer et autorise le micro</p>
+  <div class="meter" aria-hidden="true"><i id="bar"></i><b id="mark"></b></div>
+  <div id="num"></div>
+</main>
+
+<script>
+{
+const DEF = {
+  presets:[
+    {nom:'Calme / lecture', seuil:50},
+    {nom:'Atelier', seuil:60},
+    {nom:'Repas', seuil:70},
+    {nom:'Jeu / récré', seuil:80}
+  ],
+  actif:0, delai:1.5, son:'doux', vol:50, cal:90, freq:16500
+};
+let S;
+try { S = Object.assign(structuredClone(DEF), JSON.parse(localStorage.getItem('alerteBruit')||'{}')); } catch(e){ S = structuredClone(DEF); }
+const save = () => { try { localStorage.setItem('alerteBruit', JSON.stringify(S)); } catch(e){} };
+const $ = id => document.getElementById(id);
+const MIN = 30, MAX = 105;
+
+function renderChips(){
+  const c = $('chips'); c.textContent = '';
+  S.presets.forEach((p,i) => {
+    const b = document.createElement('button');
+    b.className = 'chip'; b.setAttribute('aria-pressed', i===S.actif);
+    b.textContent = p.nom;
+    const s = document.createElement('small'); s.textContent = p.seuil + ' dB'; b.appendChild(s);
+    b.onclick = () => { S.actif = i; save(); sync(); };
+    c.appendChild(b);
+  });
+}
+function sync(){
+  const p = S.presets[S.actif];
+  $('nom').value = p.nom; $('seuil').value = p.seuil; $('seuilV').textContent = p.seuil;
+  $('delai').value = S.delai; $('delaiV').textContent = S.delai;
+  $('son').value = S.son; $('vol').value = S.vol; $('volV').textContent = S.vol;
+  $('cal').value = S.cal; $('calV').textContent = S.cal;
+  $('freq').value = S.freq; $('freqV').textContent = S.freq;
+  $('mark').style.left = pct(p.seuil) + '%';
+  renderChips();
+}
+const pct = db => Math.max(0, Math.min(100, (db-MIN)/(MAX-MIN)*100));
+
+$('nom').oninput = e => { S.presets[S.actif].nom = e.target.value || 'Situation'; save(); renderChips(); };
+$('seuil').oninput = e => { S.presets[S.actif].seuil = +e.target.value; save(); sync(); };
+$('delai').oninput = e => { S.delai = +e.target.value; save(); sync(); };
+$('son').onchange = e => { S.son = e.target.value; save(); if (ctx) jouer(); };
+$('vol').oninput = e => { S.vol = +e.target.value; save(); sync(); };
+$('cal').oninput = e => { S.cal = +e.target.value; save(); sync(); };
+$('freq').oninput = e => { S.freq = +e.target.value; save(); sync(); };
+$('test').onclick = async () => {
+  try { ctx = ctx || new (window.AudioContext||window.webkitAudioContext)(); await ctx.resume(); jouer(); } catch(e){}
+};
+$('tg').onclick = () => { const o = $('reglages').classList.toggle('open'); $('tg').setAttribute('aria-expanded', o); };
+$('fs').onclick = async () => {
+  document.body.classList.add('full');
+  try { await document.documentElement.requestFullscreen(); } catch(e){}
+};
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.body.classList.remove('full'); });
+$('stage').ondblclick = () => { document.body.classList.remove('full'); if (document.fullscreenElement) document.exitFullscreen(); };
+
+let ctx, an, buf, stream, lock, running = false;
+let lvl = MIN, depuis = 0, alerte = false, sousDepuis = 0, dernierSon = 0, muetJusqua = 0;
+
+function jouer(){
+  if (!ctx || S.son === 'aucun') return;
+  const t = ctx.currentTime, g = ctx.createGain();
+  g.connect(ctx.destination);
+  const v = S.vol/100 * 0.5;
+  const notes = S.son === 'bip' ? [[880,0,.35,'square']]
+    : S.son === 'aigu' ? [[S.freq,0,1,'sine']]
+    : [[784,0,.6,'sine'],[1175,.25,.9,'sine']];
+  let fin = 0;
+  notes.forEach(([f,d,l,type]) => {
+    const o = ctx.createOscillator(), og = ctx.createGain();
+    o.type = type; o.frequency.value = f;
+    og.gain.setValueAtTime(0, t+d);
+    og.gain.linearRampToValueAtTime(type==='square'? v*.5 : v, t+d+.02);
+    og.gain.exponentialRampToValueAtTime(.0001, t+d+l);
+    o.connect(og).connect(g); o.start(t+d); o.stop(t+d+l+.05);
+    fin = Math.max(fin, d+l);
+  });
+  muetJusqua = performance.now() + fin*1000 + 400; // ignore le micro pendant le son
+}
+
+async function demarrer(){
+  if (running) { arreter(); return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  } catch(e) {
+    $('msg').textContent = 'Micro refusé';
+    $('sub').textContent = 'Autorise le micro dans le navigateur, puis réessaie.';
+    return;
+  }
+  ctx = ctx || new (window.AudioContext||window.webkitAudioContext)();
+  await ctx.resume();
+  an = ctx.createAnalyser(); an.fftSize = 2048;
+  ctx.createMediaStreamSource(stream).connect(an);
+  buf = new Float32Array(an.fftSize);
+  running = true; $('go').textContent = '■ Arrêter';
+  try { lock = await navigator.wakeLock.request('screen'); } catch(e){}
+  requestAnimationFrame(boucle);
+}
+function arreter(){
+  running = false; alerte = false;
+  stream && stream.getTracks().forEach(t => t.stop());
+  try { lock && lock.release(); } catch(e){}
+  $('go').textContent = '▶ Démarrer';
+  etat('idle', 'En pause', 'Appuie sur Démarrer pour reprendre');
+}
+document.addEventListener('visibilitychange', async () => {
+  if (running && document.visibilityState === 'visible') { try { lock = await navigator.wakeLock.request('screen'); } catch(e){} }
+});
+
+function etat(cls, msg, sub){
+  const st = $('stage');
+  if (st.className !== cls) {
+    st.className = cls;
+    const bad = cls === 'bad', warn = cls === 'warn';
+    $('mouth').setAttribute('d', bad ? 'M72 136 Q100 112 128 136' : warn ? 'M70 130 L130 130' : 'M66 122 Q100 150 134 122');
+    $('finger').style.display = bad ? '' : 'none';
+  }
+  $('msg').textContent = msg; $('sub').textContent = sub;
+}
+
+function boucle(now){
+  if (!running) return;
+  const seuil = S.presets[S.actif].seuil;
+  if (now > muetJusqua) {
+    an.getFloatTimeDomainData(buf);
+    let s = 0; for (let i=0;i<buf.length;i++) s += buf[i]*buf[i];
+    const db = 20*Math.log10(Math.sqrt(s/buf.length) + 1e-9) + S.cal;
+    const k = db > lvl ? 0.25 : 0.06; // monte vite, descend doucement
+    lvl = lvl + (db - lvl)*k;
+  }
+  $('bar').style.width = pct(lvl) + '%';
+  $('num').textContent = Math.round(lvl) + ' dB (seuil ' + seuil + ' dB)';
+
+  if (lvl >= seuil) { if (!depuis) depuis = now; sousDepuis = 0; }
+  else { depuis = 0; if (!sousDepuis) sousDepuis = now; }
+
+  if (!alerte && depuis && now - depuis >= S.delai*1000) { alerte = true; dernierSon = 0; }
+  if (alerte && lvl < seuil - 3 && sousDepuis && now - sousDepuis > 1500) alerte = false;
+
+  if (alerte) {
+    etat('bad', 'Trop de bruit !', 'On baisse le volume');
+    if (now - dernierSon > 2500) { dernierSon = now; jouer(); }
+  } else if (lvl >= seuil - 6) etat('warn', 'Attention', 'Ça commence à faire du bruit');
+  else etat('', 'C’est bien', 'Le niveau est calme');
+
+  requestAnimationFrame(boucle);
+}
+
+$('go').onclick = demarrer;
+sync();
+}
+</script>
+</body>
+</html>
